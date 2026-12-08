@@ -654,13 +654,15 @@
       const pasoLimpio = mPct ? pasoCrudo.replace(/\s*\(\d{1,3}%\)/, "").trim() : pasoCrudo;
       $("banner-paso").textContent = pasoLimpio;
       tareaActivaTs = tarea.ts_inicio;
+      const seg = Math.max(0, Math.floor(Date.now() / 1000 - (tarea.ts_inicio || Date.now() / 1000)));
+      const min = Math.floor(seg / 60);
+      $("banner-tiempo").textContent = min > 0 ? `${min}m ${seg % 60}s` : `${seg}s`;
       const barra = $("banner-barra-fill");
       if (barra) {
         let pct;
         if (mPct) {
           pct = Math.max(5, Math.min(98, Number(mPct[1])));
         } else {
-          const seg = Math.max(0, Date.now() / 1000 - (tarea.ts_inicio || Date.now() / 1000));
           pct = Math.min(85, Math.round(14 + 71 * (1 - Math.exp(-seg / 55))));
         }
         barra.style.width = `${pct}%`;
@@ -697,6 +699,29 @@
     }
   }
 
+  function _escaparHtml(texto) {
+    return String(texto || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function _formatearMarkdownSeguro(texto) {
+    const crudo = String(texto || "");
+    const bloques = [];
+    // Extraer bloques ```codigo``` primero para no tocar su contenido
+    const conPlaceholders = crudo.replace(/```(?:[a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_, codigo) => {
+      const idx = bloques.length;
+      bloques.push(`<pre><code>${_escaparHtml(codigo.replace(/\n$/, ""))}</code></pre>`);
+      return `\x00BLOQUE_${idx}\x00`;
+    });
+    let html = _escaparHtml(conPlaceholders);
+    html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    html = html.replace(/\*\*([^\n*](?:[\s\S]*?[^\n*])?)\*\*/g, "<strong>$1</strong>");
+    return html.replace(/\x00BLOQUE_(\d+)\x00/g, (_, i) => bloques[Number(i)] || "");
+  }
+
   function _crearNodoMensaje(m, animar) {
     const div = document.createElement("div");
     div.className = `msg ${m.rol === "usuario" ? "usuario" : "doof"}${animar ? " msg-nuevo" : ""}`;
@@ -711,7 +736,11 @@
     }
 
     const cuerpo = document.createElement("div");
-    cuerpo.textContent = m.texto;
+    if (m.rol === "usuario") {
+      cuerpo.textContent = m.texto;
+    } else {
+      cuerpo.innerHTML = _formatearMarkdownSeguro(m.texto);
+    }
     div.appendChild(cuerpo);
 
     if (meta.figuras && meta.figuras.length) {
@@ -759,8 +788,12 @@
         btn.textContent = b.etiqueta;
         if (meta.botones_usados) btn.disabled = true;
         btn.addEventListener("click", async () => {
-          btn.disabled = true;
-          await dispararAccion(b.accion, m.id, b.detalle || "");
+          const botonesFila = Array.from(fila.querySelectorAll(".btn-accion"));
+          botonesFila.forEach((el) => { el.disabled = true; });
+          const ok = await dispararAccion(b.accion, m.id, b.detalle || "");
+          if (!ok) {
+            botonesFila.forEach((el) => { el.disabled = false; });
+          }
         });
         fila.appendChild(btn);
       });
@@ -835,20 +868,30 @@
   }
 
   async function dispararAccion(accion, msgId, detalle) {
+    if (enviando) return false;
     enviando = true;
     mostrarBurbujaEscribiendo();
     try {
-      const { data } = await api("/api/chat/accion", {
+      const { status, data } = await api("/api/chat/accion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accion, msg_id: msgId, detalle, chat_id: chatActualId }),
       });
       limpiarTemporalesChat();
+      if (status === 401) {
+        enVistaChat = false;
+        detenerPolling();
+        arrancar();
+        return false;
+      }
       if (data.ok) {
         ultimoConteoMensajes = -1;
         aplicarEstadoChat(data, true);
         programarSiguientePoll();
+        return true;
       }
+      alert(data.error || "No pude ejecutar esa acción. Intenta de nuevo.");
+      return false;
     } finally {
       limpiarTemporalesChat();
       enviando = false;
@@ -1066,6 +1109,19 @@
   // ---------- Modales: Vigía, Ajustes y Memorias ----------
   document.querySelectorAll("[data-cerrar]").forEach((btn) => {
     btn.addEventListener("click", () => $(btn.dataset.cerrar).classList.add("oculto"));
+  });
+
+  document.querySelectorAll(".modal").forEach((modal) => {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.add("oculto");
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal:not(.oculto)").forEach((m) => m.classList.add("oculto"));
+      cerrarMenuAdjuntar();
+    }
   });
 
   function abrirLightbox(url, pie) {
@@ -1304,6 +1360,7 @@
 
     if (data.ok) {
       mostrarEstado($("aj-msg"), data.mensaje || "Ajustes guardados correctamente.", "ok");
+      if (data.nombre) nombreUsuarioActual = data.nombre;
       $("topbar-sub").textContent = `Laboratorio de ${data.nombre}`;
       actualizarUiAcropolis(data.tiene_acropolis, data.acropolis_usuario);
       $("aj-ac-pass").value = "";
