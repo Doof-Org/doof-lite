@@ -1,1 +1,207 @@
-﻿<!doctype html><title>Doof Lite</title>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Doof Lite — Resuelve-Parciales-Inador</title>
+  <link rel="stylesheet" href="static/styles.css?v=219c11cb65" />
+</head>
+<body>
+  <!-- VISTA 1: PUERTA (CÓDIGO DE INVITACIÓN O AVISO PRIVADO) -->
+  <main id="vista-gate" class="pantalla centrada oculto">
+    <section class="card gate-card">
+      <div class="logo-badge">D.O.O.F.</div>
+      <h1>Doof Lite</h1>
+      <p id="gate-subtitulo" class="subtitulo">Laboratorio portátil del Resuelve-Parciales-Inador</p>
+
+      <!-- Formulario Código de Invitación -->
+      <form id="form-codigo" class="oculto">
+        <label class="campo-label" for="input-codigo">Código de invitación</label>
+        <input id="input-codigo" type="text" class="input mono" placeholder="DOOF-XXXX-XXXX" autocomplete="off" required />
+        <button type="submit" class="btn btn-primario">Entrar al Setup</button>
+      </form>
+
+      <!-- Aviso si ya fue configurado y entra sin enlace directo -->
+      <div id="gate-privado" class="estado-box oculto">
+        Este laboratorio privado ya está configurado. Pídele a Javier tu enlace directo para entrar al instante.
+      </div>
+
+      <p id="gate-error" class="mensaje-error oculto"></p>
+    </section>
+  </main>
+
+  <!-- VISTA 2: SETUP WIZARD (2 PASOS) -->
+  <main id="vista-wizard" class="pantalla centrada oculto">
+    <section class="card wizard-card">
+      <div class="wizard-header">
+        <span class="logo-mini">D.O.O.F.</span>
+        <div class="pasos-indicador">
+          <span class="paso-dot activo" data-paso="1">1</span>
+          <span class="paso-linea"></span>
+          <span class="paso-dot" data-paso="2">2</span>
+        </div>
+      </div>
+
+      <!-- Paso 1: Nombre -->
+      <div id="wiz-paso-1" class="wiz-paso">
+        <h2>¡Bienvenida al laboratorio!</h2>
+        <p class="subtitulo">Armemos tu propio Doof en segundos. Primero, ¿cómo quieres que te llame?</p>
+        <label class="campo-label" for="wiz-nombre">Tu nombre</label>
+        <input id="wiz-nombre" type="text" class="input" maxlength="40" placeholder="Ej. María" autocomplete="given-name" />
+        <div class="wiz-acciones">
+          <button type="button" id="btn-wiz-1-sig" class="btn btn-primario">Siguiente</button>
+        </div>
+      </div>
+
+      <!-- Paso 2: Acrópolis (opcional) + Encender -->
+      <div id="wiz-paso-2" class="wiz-paso oculto">
+        <h2>Conectar Acrópolis (opcional)</h2>
+        <p class="subtitulo">Si conectas tu cuenta de Acrópolis, podrás encender el <strong>Vigía de Exámenes</strong> cuando quieras. Se guarda cifrada y puedes omitir este paso.</p>
+        <label class="campo-label" for="wiz-ac-user">Usuario de Acrópolis</label>
+        <input id="wiz-ac-user" type="text" class="input" placeholder="Tu usuario UJAP" autocomplete="username" />
+        <label class="campo-label" for="wiz-ac-pass">Contraseña de Acrópolis</label>
+        <input id="wiz-ac-pass" type="password" class="input" placeholder="Tu contraseña" autocomplete="current-password" />
+        <button type="button" id="btn-wiz-probar" class="btn btn-secundario">Probar conexión</button>
+        <p id="wiz-ac-estado" class="estado-info oculto"></p>
+        <ul id="wiz-ac-cursos" class="lista-cursos-mini oculto"></ul>
+        <div class="wiz-acciones doble">
+          <button type="button" id="btn-wiz-2-atras" class="btn btn-fantasma">Atrás</button>
+          <button type="button" id="btn-wiz-finalizar" class="btn btn-acento">¡Encender mi Doof!</button>
+        </div>
+      </div>
+
+      <p id="wiz-error" class="mensaje-error oculto"></p>
+    </section>
+  </main>
+
+  <!-- VISTA 3: CHAT PRINCIPAL -->
+  <div id="vista-chat" class="chat-shell oculto">
+    <header class="topbar">
+      <div class="topbar-izq">
+        <button id="btn-abrir-chats" class="btn-icono" title="Mis chats">☰</button>
+        <div class="avatar-doof">D</div>
+        <div class="topbar-meta">
+          <div class="topbar-titulo">Dr. Doofenshmirtz <span class="badge-lite">LITE</span></div>
+          <div id="topbar-sub" class="topbar-sub">Laboratorio listo</div>
+        </div>
+      </div>
+      <div class="topbar-der">
+        <button id="btn-abrir-vigia" class="btn-chip" title="Vigía de Exámenes">
+          <span id="dot-vigia" class="dot-estado"></span> Vigía
+        </button>
+        <button id="btn-abrir-ajustes" class="btn-icono" title="Ajustes y memorias">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Banner de tarea activa -->
+    <div id="banner-tarea" class="banner-tarea oculto">
+      <span class="spinner"></span>
+      <div class="banner-texto">
+        <strong id="banner-paso">Trabajando en el Resuelve-Parciales-Inador...</strong>
+        <span id="banner-tiempo" class="banner-tiempo">0s</span>
+      </div>
+    </div>
+
+    <!-- Lista de mensajes -->
+    <section id="chat-mensajes" class="chat-mensajes" aria-live="polite"></section>
+
+    <!-- Previsualización de archivos seleccionados -->
+    <div id="preview-archivos" class="preview-archivos oculto"></div>
+
+    <!-- Composer -->
+    <footer class="composer-wrap">
+      <form id="form-chat" class="composer">
+        <input id="input-archivos" type="file" multiple accept="image/*,.pdf,.txt,.py,.c,.cpp,.java,.js,.md,.csv" class="oculto" />
+        <button type="button" id="btn-adjuntar" class="btn-icono" title="Subir fotos o PDF">📎</button>
+        <textarea id="input-texto" rows="1" enterkeyhint="enter" placeholder="Cuéntame lo que quieras o sube fotos/PDF..."></textarea>
+        <button type="submit" id="btn-enviar" class="btn-enviar" title="Enviar">➤</button>
+      </form>
+    </footer>
+  </div>
+
+  <!-- MODAL: CHATS SEPARADOS -->
+  <div id="modal-chats" class="modal-fondo oculto">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>💬 Tus chats</h3>
+        <button type="button" class="btn-cerrar" data-cerrar="modal-chats">✕</button>
+      </div>
+      <p class="subtitulo">Cada vez que cierras la app se abre un chat nuevo automáticamente, pero Doof conserva todas sus memorias y aquí puedes volver a chats anteriores.</p>
+      <button type="button" id="btn-nuevo-chat" class="btn btn-acento" style="margin-bottom: 12px;">+ Nuevo chat</button>
+      <div id="lista-chats" class="lista-items"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: VIGÍA DE EXÁMENES -->
+  <div id="modal-vigia" class="modal-fondo oculto">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🕵️ Vigía de Exámenes</h3>
+        <button type="button" class="btn-cerrar" data-cerrar="modal-vigia">✕</button>
+      </div>
+      <p class="subtitulo">Escanea las materias que elijas en Acrópolis cada 5 minutos y te pregunta aquí antes de resolver cualquier examen nuevo.</p>
+      <div id="vigia-estado-box" class="estado-box"></div>
+      <div class="modal-acciones-fila">
+        <button type="button" id="btn-cargar-cursos" class="btn btn-secundario">Cargar / actualizar materias</button>
+      </div>
+      <div id="vigia-lista-cursos" class="cursos-check-lista"></div>
+      <p id="vigia-msg" class="estado-info oculto"></p>
+      <div class="modal-foot">
+        <button type="button" id="btn-vigia-detener" class="btn btn-peligro oculto">Detener Vigía</button>
+        <button type="button" id="btn-vigia-activar" class="btn btn-acento">Activar Vigía</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AJUSTES Y MEMORIAS -->
+  <div id="modal-ajustes" class="modal-fondo oculto">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚙️ Ajustes de Doof Lite</h3>
+        <button type="button" class="btn-cerrar" data-cerrar="modal-ajustes">✕</button>
+      </div>
+
+      <div class="ajuste-bloque">
+        <label class="campo-label" for="aj-nombre">Tu nombre</label>
+        <input id="aj-nombre" type="text" class="input" maxlength="40" />
+      </div>
+
+      <div class="ajuste-bloque">
+        <div class="ajuste-titulo">Acrópolis <span id="aj-ac-badge" class="badge-mini"></span></div>
+        <input id="aj-ac-user" type="text" class="input" placeholder="Nuevo usuario Acrópolis (opcional)" autocomplete="username" />
+        <input id="aj-ac-pass" type="password" class="input" placeholder="Nueva contraseña Acrópolis" autocomplete="current-password" />
+        <div class="ajustes-ac-acciones">
+          <button type="button" id="btn-aj-probar" class="btn btn-secundario">Probar conexión</button>
+          <button type="button" id="btn-aj-desconectar" class="btn btn-peligro oculto">Desconectar</button>
+        </div>
+        <p id="aj-ac-estado" class="estado-info oculto"></p>
+        <ul id="aj-ac-cursos" class="lista-cursos-mini oculto"></ul>
+      </div>
+
+      <div class="ajuste-bloque">
+        <div class="ajuste-titulo">🧠 Lo que Doof recuerda de ti</div>
+        <p class="subtitulo" style="margin-bottom: 8px;">Se conserva entre chats nuevos. Puedes borrar cualquier dato cuando quieras.</p>
+        <div id="lista-memorias" class="lista-items lista-memorias"></div>
+      </div>
+
+      <p id="aj-msg" class="estado-info oculto"></p>
+
+      <div class="modal-foot">
+        <button type="button" id="btn-limpiar-chat" class="btn btn-fantasma">Limpiar este chat</button>
+        <button type="button" id="btn-guardar-ajustes" class="btn btn-primario">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX PARA FIGURAS -->
+  <div id="lightbox" class="modal-fondo oculto">
+    <div class="lightbox-wrap">
+      <img id="lightbox-img" alt="Figura generada" />
+      <p id="lightbox-pie"></p>
+      <button type="button" class="btn btn-secundario" data-cerrar="lightbox">Cerrar</button>
+    </div>
+  </div>
+
+  <script src="static/app.js?v=219c11cb65"></script>
+</body>
+</html>
