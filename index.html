@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Doof Lite — Resuelve-Parciales-Inador</title>
-  <link rel="stylesheet" href="static/styles.css?v=851e70fd47" />
+  <link rel="stylesheet" href="static/styles.css?v=33fd2916eb" />
 </head>
 <body>
   <!-- VISTA 1: PUERTA (CÓDIGO DE INVITACIÓN O AVISO PRIVADO) -->
@@ -139,7 +139,7 @@
         <h3>🕵️ Vigía de Exámenes</h3>
         <button type="button" class="btn-cerrar" data-cerrar="modal-vigia">✕</button>
       </div>
-      <p class="subtitulo">Escanea las materias que elijas en Acrópolis cada 5 minutos y te pregunta aquí antes de resolver cualquier examen nuevo.</p>
+      <p class="subtitulo">Escanea las materias que elijas en Acrópolis cada 60 segundos (o al instante con «Escanear ahora») y te pregunta aquí antes de resolver cualquier evaluación nueva.</p>
       <div id="vigia-estado-box" class="estado-box"></div>
       <div class="modal-acciones-fila">
         <button type="button" id="btn-cargar-cursos" class="btn btn-secundario">Cargar / actualizar materias</button>
@@ -148,6 +148,7 @@
       <p id="vigia-msg" class="estado-info oculto"></p>
       <div class="modal-foot">
         <button type="button" id="btn-vigia-detener" class="btn btn-peligro oculto">Detener Vigía</button>
+        <button type="button" id="btn-vigia-escanear" class="btn btn-secundario oculto">Escanear ahora</button>
         <button type="button" id="btn-vigia-activar" class="btn btn-acento">Activar Vigía</button>
       </div>
     </div>
@@ -202,6 +203,6 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=851e70fd47"></script>
+  <script src="static/app.js?v=33fd2916eb"></script>
 </body>
 </html>

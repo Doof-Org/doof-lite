@@ -860,11 +860,13 @@
       const nombres = (vigiaActual.cursos || []).map((c) => c.nombre).join(", ");
       box.textContent = `🟢 Activo (${nombres}). Último escaneo: ${vigiaActual.ultimo_escaneo || "en curso"}.`;
       $("btn-vigia-detener").classList.remove("oculto");
+      $("btn-vigia-escanear").classList.remove("oculto");
     } else {
       box.textContent = vigiaActual.tiene_acropolis
         ? "⚪ Apagado. Elige las materias que quieras vigilar."
         : "⚠️ Aún no conectas tu cuenta de Acrópolis. Agrégala en Ajustes (⚙️).";
       $("btn-vigia-detener").classList.add("oculto");
+      $("btn-vigia-escanear").classList.add("oculto");
     }
   }
 
@@ -929,6 +931,22 @@
       vigiaActual = data.vigia;
       renderEstadoVigia();
       $("dot-vigia").classList.remove("activo");
+      await refrescarHistorial(true);
+    }
+  });
+
+  $("btn-vigia-escanear").addEventListener("click", async () => {
+    const btn = $("btn-vigia-escanear");
+    const msg = $("vigia-msg");
+    btn.disabled = true;
+    msg.classList.remove("oculto");
+    msg.textContent = "Escaneando Acrópolis ahora mismo...";
+    const { data } = await api("/api/vigia/escanear", { method: "POST" });
+    btn.disabled = false;
+    msg.textContent = data.mensaje || data.error || "";
+    if (data.ok) {
+      vigiaActual = data.vigia;
+      renderEstadoVigia();
       await refrescarHistorial(true);
     }
   });
