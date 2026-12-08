@@ -679,15 +679,46 @@
   }
 
   // ---------- Subida de archivos y envío ----------
-  $("btn-adjuntar").addEventListener("click", () => $("input-archivos").click());
+  function cerrarMenuAdjuntar() {
+    const menu = $("menu-adjuntar");
+    if (menu) menu.classList.add("oculto");
+  }
 
-  $("input-archivos").addEventListener("change", (e) => {
+  function agregarArchivosCola(e) {
     for (const f of e.target.files) {
       if (archivosCola.length < 12) archivosCola.push(f);
     }
     e.target.value = "";
     renderPreviewArchivos();
+  }
+
+  $("btn-adjuntar").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = $("menu-adjuntar");
+    if (menu) menu.classList.toggle("oculto");
   });
+
+  $("btn-adj-docs").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cerrarMenuAdjuntar();
+    $("input-archivos-docs").click();
+  });
+
+  $("btn-adj-fotos").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cerrarMenuAdjuntar();
+    $("input-archivos-fotos").click();
+  });
+
+  document.addEventListener("click", (e) => {
+    const menu = $("menu-adjuntar");
+    if (menu && !menu.classList.contains("oculto") && !menu.contains(e.target) && e.target !== $("btn-adjuntar")) {
+      cerrarMenuAdjuntar();
+    }
+  });
+
+  $("input-archivos-docs").addEventListener("change", agregarArchivosCola);
+  $("input-archivos-fotos").addEventListener("change", agregarArchivosCola);
 
   function renderPreviewArchivos() {
     const wrap = $("preview-archivos");

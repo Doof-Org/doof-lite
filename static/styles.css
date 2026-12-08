@@ -470,9 +470,48 @@ html, body {
 
 /* Composer */
 .composer-wrap {
+  position: relative;
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding: 12px;
+}
+
+.menu-adjuntar {
+  position: absolute;
+  left: 12px;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 185px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  z-index: 30;
+}
+
+.menu-adj-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-adj-item:hover,
+.menu-adj-item:active {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .composer {

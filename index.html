@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Doof Lite — Resuelve-Parciales-Inador</title>
-  <link rel="stylesheet" href="static/styles.css?v=2025a33d53" />
+  <link rel="stylesheet" href="static/styles.css?v=e6d33c497d" />
 </head>
 <body>
   <!-- VISTA 1: PUERTA (CÓDIGO DE INVITACIÓN O AVISO PRIVADO) -->
@@ -110,8 +110,13 @@
 
     <!-- Composer -->
     <footer class="composer-wrap">
+      <div id="menu-adjuntar" class="menu-adjuntar oculto" role="menu">
+        <button type="button" id="btn-adj-docs" class="menu-adj-item" role="menuitem">📄 PDF o archivo</button>
+        <button type="button" id="btn-adj-fotos" class="menu-adj-item" role="menuitem">🖼️ Foto o cámara</button>
+      </div>
       <form id="form-chat" class="composer">
-        <input id="input-archivos" type="file" multiple class="oculto" />
+        <input id="input-archivos-docs" type="file" multiple accept="application/pdf,.pdf,text/plain,.txt,.py,.c,.cpp,.java,.js,.md,.csv" class="oculto" />
+        <input id="input-archivos-fotos" type="file" multiple accept="image/*" class="oculto" />
         <button type="button" id="btn-adjuntar" class="btn-icono" title="Subir fotos o PDF">📎</button>
         <textarea id="input-texto" rows="1" enterkeyhint="enter" placeholder="Cuéntame lo que quieras o sube fotos/PDF..."></textarea>
         <button type="submit" id="btn-enviar" class="btn-enviar" title="Enviar">➤</button>
@@ -203,6 +208,6 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=2025a33d53"></script>
+  <script src="static/app.js?v=e6d33c497d"></script>
 </body>
 </html>
