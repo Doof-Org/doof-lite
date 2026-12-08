@@ -5,6 +5,7 @@
   const CLAVE_TUNEL_STORAGE = "doof_lite_tunel_url";
   const CLAVE_SETUP_STORAGE = "doof_lite_setup_token";
   const URL_TUNEL_JSON = "https://raw.githubusercontent.com/javierigc07-debug/doof-lite/tunel/tunel.json";
+  const URL_TUNEL_API = "https://api.github.com/repos/javierigc07-debug/doof-lite/contents/tunel.json?ref=tunel";
   const ES_REMOTO = window.location.hostname.endsWith("github.io");
 
   let apiBase = "";
@@ -77,7 +78,21 @@
     return JSON.parse(new TextDecoder().decode(plano));
   }
 
-  async function descubrirTunel(forzar = false) {
+  async function _obtenerSobre(usarApi = false) {
+    if (!usarApi) {
+      const resp = await fetch(`${URL_TUNEL_JSON}?t=${Date.now()}`, { cache: "no-store" });
+      if (!resp.ok) return null;
+      return await resp.json();
+    }
+    const resp = await fetch(URL_TUNEL_API, {
+      cache: "no-store",
+      headers: { Accept: "application/vnd.github.raw+json" },
+    });
+    if (!resp.ok) return null;
+    return await resp.json();
+  }
+
+  async function descubrirTunel(forzar = false, urlFallida = "") {
     if (!ES_REMOTO) return { ok: true, url: "" };
     if (!llaveAcceso) return { ok: false, motivo: "sin_llave" };
     const ahora = Date.now();
@@ -87,17 +102,37 @@
     if (promesaDescubrir) return promesaDescubrir;
     promesaDescubrir = (async () => {
       try {
-        const resp = await fetch(`${URL_TUNEL_JSON}?t=${Date.now()}`, { cache: "no-store" });
-        if (!resp.ok) return { ok: false, motivo: "red" };
-        const sobre = await resp.json();
-        if (!sobre || !sobre.cifrado) return { ok: false, motivo: "sin_tunel" };
-        let datos;
-        try {
-          datos = await _descifrarSobre(sobre, llaveAcceso);
-        } catch (_) {
-          return { ok: false, motivo: "revocado" };
+        let sobre = await _obtenerSobre(false);
+        let url = "";
+        if (sobre && sobre.cifrado) {
+          let datos;
+          try {
+            datos = await _descifrarSobre(sobre, llaveAcceso);
+          } catch (_) {
+            // Si raw tiene un sobre viejo cifrado con otra llave, probamos api.github.com antes de declarar revocado.
+            const sobreApi = await _obtenerSobre(true);
+            if (!sobreApi || !sobreApi.cifrado) return { ok: false, motivo: "revocado" };
+            try {
+              datos = await _descifrarSobre(sobreApi, llaveAcceso);
+            } catch (_2) {
+              return { ok: false, motivo: "revocado" };
+            }
+          }
+          url = String(datos.url || "").trim().replace(/\/+$/, "");
         }
-        const url = String(datos.url || "").trim().replace(/\/+$/, "");
+        // Si raw devolvió en caché de 5 min la misma URL que acaba de fallar (o no trajo nada), consultar api.github.com.
+        if (!url || (urlFallida && url === urlFallida)) {
+          const sobreApi = await _obtenerSobre(true);
+          if (sobreApi && sobreApi.cifrado) {
+            try {
+              const datosApi = await _descifrarSobre(sobreApi, llaveAcceso);
+              const urlApiRes = String(datosApi.url || "").trim().replace(/\/+$/, "");
+              if (urlApiRes.startsWith("https://")) url = urlApiRes;
+            } catch (_) {
+              return { ok: false, motivo: "revocado" };
+            }
+          }
+        }
         if (!url.startsWith("https://")) return { ok: false, motivo: "sin_tunel" };
         apiBase = url;
         ultimoDescubrimientoTs = Date.now();
@@ -185,7 +220,7 @@
     try {
       const resp = await fetch(urlApi(url), fetchOpts);
       if (ES_REMOTO && !_reintento && (resp.status === 502 || resp.status === 503 || resp.status === 530)) {
-        const d = await descubrirTunel(true);
+        const d = await descubrirTunel(true, apiBase);
         if (d.ok) return api(url, opts, true);
       }
       const data = await resp.json().catch(() => ({ ok: false, error: "Respuesta inválida del servidor" }));
@@ -193,7 +228,7 @@
       return { status: resp.status, data };
     } catch (err) {
       if (ES_REMOTO && !_reintento) {
-        const d = await descubrirTunel(true);
+        const d = await descubrirTunel(true, apiBase);
         if (d.ok) return api(url, opts, true);
       }
       reportarErrorCliente("red", err && err.message ? err.message : "Fallo de red", url);
