@@ -300,12 +300,47 @@ html, body {
 /* Banner de tarea */
 .banner-tarea {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 16px;
   background: rgba(124, 77, 255, 0.14);
   border-bottom: 1px solid rgba(124, 77, 255, 0.35);
   font-size: 13px;
+  animation: bannerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.banner-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.banner-barra-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.banner-barra-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primario), var(--acento), var(--primario));
+  background-size: 200% 100%;
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: shimmerBar 2s linear infinite;
+}
+
+@keyframes shimmerBar {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes bannerIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .spinner {
@@ -321,12 +356,13 @@ html, body {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .banner-texto { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 10px; }
-.banner-tiempo { color: var(--acento); font-weight: 700; font-size: 12px; }
+.banner-tiempo { color: var(--acento); font-weight: 700; font-size: 12px; flex-shrink: 0; }
 
 /* Mensajes */
 .chat-mensajes {
   flex: 1;
   overflow-y: auto;
+  scroll-behavior: smooth;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -341,6 +377,49 @@ html, body {
   line-height: 1.5;
   white-space: pre-wrap;
   word-wrap: break-word;
+}
+
+.msg.msg-nuevo {
+  animation: msgIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.msg.msg-enviando {
+  opacity: 0.82;
+}
+
+@keyframes msgIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.msg-escribiendo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 13px 16px;
+  min-height: 44px;
+}
+
+.typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: typingBounce 1.2s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.16s; }
+.typing-dot:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-5px); opacity: 1; background: var(--acento); }
 }
 
 .msg.doof {
@@ -490,6 +569,30 @@ html, body {
   border: 1px solid var(--border);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   z-index: 30;
+  transform-origin: bottom left;
+  animation: popoverIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.btn-enviar,
+.btn-icono,
+.btn-chip,
+.btn-accion,
+.btn-descarga,
+.btn {
+  transition: transform 0.14s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-enviar:active:not(:disabled),
+.btn-icono:active:not(:disabled),
+.btn-chip:active:not(:disabled),
+.btn-accion:active:not(:disabled),
+.btn:active:not(:disabled) {
+  transform: scale(0.93);
 }
 
 .menu-adj-item {
@@ -560,6 +663,7 @@ html, body {
   justify-content: center;
   padding: 16px;
   z-index: 50;
+  animation: fadeIn 0.18s ease both;
 }
 
 .modal-card {
@@ -571,6 +675,17 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 20px;
+  animation: modalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .modal-head {

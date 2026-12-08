@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const CLAVE_CHAT_SESION = "doof_lite_chat_id";
+  const CLAVE_CHAT_TS = "doof_lite_chat_ts";
   const CLAVE_LLAVE_STORAGE = "doof_lite_llave";
   const CLAVE_TUNEL_STORAGE = "doof_lite_tunel_url";
   const CLAVE_SETUP_STORAGE = "doof_lite_setup_token";
@@ -18,10 +19,16 @@
   let archivosCola = [];
   let ultimoConteoMensajes = 0;
   let chatActualId = "";
+  let chatRenderizadoId = "";
+  let mensajesRenderizados = new Map();
   let chatsLista = [];
   let tareaActivaTs = null;
+  let nombreUsuarioActual = "";
   let timerPoll = null;
   let timerReloj = null;
+  let enCursoRefresco = false;
+  let controladorPoll = null;
+  let enVistaChat = false;
   let enviando = false;
   let cursosDisponibles = [];
   let vigiaActual = { activo: false, cursos: [] };
@@ -216,9 +223,23 @@
         return { status: 0, data: { ok: false, motivo: d.motivo, error: "Conectando con el laboratorio de Doof..." } };
       }
     }
-    const fetchOpts = { ...opts, headers: _headersAuth(opts.headers || {}) };
+    const timeoutMs = opts.timeoutMs || ((opts.method || "GET").toUpperCase() === "GET" ? 15000 : 60000);
+    const { timeoutMs: _ign, signal: signalExterno, ...restOpts } = opts;
+    const ctrl = new AbortController();
+    let abortadoExterno = false;
+    const onAbortExterno = () => {
+      abortadoExterno = true;
+      ctrl.abort();
+    };
+    if (signalExterno) {
+      if (signalExterno.aborted) return { status: 0, abortado: true, data: { ok: false } };
+      signalExterno.addEventListener("abort", onAbortExterno, { once: true });
+    }
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    const fetchOpts = { ...restOpts, signal: ctrl.signal, headers: _headersAuth(restOpts.headers || {}) };
     try {
       const resp = await fetch(urlApi(url), fetchOpts);
+      clearTimeout(tid);
       if (ES_REMOTO && !_reintento && (resp.status === 502 || resp.status === 503 || resp.status === 530)) {
         const d = await descubrirTunel(true, apiBase);
         if (d.ok) return api(url, opts, true);
@@ -227,12 +248,20 @@
       if (!resp.ok && !data.error) data.error = `Error HTTP ${resp.status}`;
       return { status: resp.status, data };
     } catch (err) {
+      clearTimeout(tid);
+      if (abortadoExterno) {
+        return { status: 0, abortado: true, data: { ok: false } };
+      }
       if (ES_REMOTO && !_reintento) {
         const d = await descubrirTunel(true, apiBase);
         if (d.ok) return api(url, opts, true);
       }
-      reportarErrorCliente("red", err && err.message ? err.message : "Fallo de red", url);
+      if (!document.hidden) {
+        reportarErrorCliente("red", err && err.message ? err.message : "Fallo de red", url);
+      }
       return { status: 0, data: { ok: false, error: "No pude conectar con el servidor. Reintentando..." } };
+    } finally {
+      if (signalExterno) signalExterno.removeEventListener("abort", onAbortExterno);
     }
   }
 
@@ -282,14 +311,31 @@
   function fijarChatActual(cid) {
     chatActualId = cid || "";
     try {
-      if (chatActualId) sessionStorage.setItem(CLAVE_CHAT_SESION, chatActualId);
-      else sessionStorage.removeItem(CLAVE_CHAT_SESION);
+      if (chatActualId) {
+        sessionStorage.setItem(CLAVE_CHAT_SESION, chatActualId);
+        localStorage.setItem(CLAVE_CHAT_SESION, chatActualId);
+        localStorage.setItem(CLAVE_CHAT_TS, String(Date.now()));
+      } else {
+        sessionStorage.removeItem(CLAVE_CHAT_SESION);
+        localStorage.removeItem(CLAVE_CHAT_SESION);
+        localStorage.removeItem(CLAVE_CHAT_TS);
+      }
     } catch (_) {}
   }
 
   function obtenerChatDeSesion() {
     try {
-      return sessionStorage.getItem(CLAVE_CHAT_SESION) || "";
+      const enSesion = sessionStorage.getItem(CLAVE_CHAT_SESION) || "";
+      if (enSesion) return enSesion;
+      // Si el navegador móvil descartó la pestaña al cambiar de app, recuperamos el chat
+      // reciente (últimos 25 min) para no perder la conversación ni el progreso activo.
+      const guardado = localStorage.getItem(CLAVE_CHAT_SESION) || "";
+      const ts = Number(localStorage.getItem(CLAVE_CHAT_TS) || "0");
+      if (guardado && ts && (Date.now() - ts) < 25 * 60 * 1000) {
+        sessionStorage.setItem(CLAVE_CHAT_SESION, guardado);
+        return guardado;
+      }
+      return "";
     } catch (_) {
       return "";
     }
@@ -502,14 +548,16 @@
   }
 
   async function entrarAlChat(authData, desdeSetup = false) {
+    enVistaChat = true;
     mostrarVista("vista-chat");
-    $("topbar-sub").textContent = `Laboratorio de ${authData.nombre || "Secuaz"}`;
+    nombreUsuarioActual = authData.nombre || "Secuaz";
+    $("topbar-sub").textContent = `Laboratorio de ${nombreUsuarioActual}`;
     $("aj-nombre").value = authData.nombre || "";
     actualizarUiAcropolis(authData.tiene_acropolis, authData.acropolis_usuario);
 
     const sesionChat = obtenerChatDeSesion();
     if (!desdeSetup && !sesionChat) {
-      // Nueva apertura de la app (cerró y volvió a abrir) -> chat nuevo automáticamente,
+      // Nueva apertura tras mucho rato -> chat nuevo automáticamente,
       // conservando memorias y chats anteriores.
       const { data } = await api("/api/chats/nuevo", {
         method: "POST",
@@ -531,14 +579,35 @@
     iniciarPolling();
   }
 
+  function detenerPolling() {
+    if (timerPoll) {
+      clearTimeout(timerPoll);
+      timerPoll = null;
+    }
+    if (controladorPoll) {
+      controladorPoll.abort();
+      controladorPoll = null;
+    }
+    enCursoRefresco = false;
+  }
+
+  function programarSiguientePoll() {
+    if (timerPoll) clearTimeout(timerPoll);
+    if (!enVistaChat || document.hidden) return;
+    const intervalo = tareaActivaTs ? 1500 : 3500;
+    timerPoll = setTimeout(async () => {
+      if (!document.hidden && !enviando && enVistaChat) {
+        await refrescarHistorial(false);
+      }
+      programarSiguientePoll();
+    }, intervalo);
+  }
+
   function iniciarPolling() {
-    if (timerPoll) clearInterval(timerPoll);
-    timerPoll = setInterval(() => {
-      if (!document.hidden && !enviando) refrescarHistorial(false);
-    }, 3000);
+    programarSiguientePoll();
     if (timerReloj) clearInterval(timerReloj);
     timerReloj = setInterval(() => {
-      if (tareaActivaTs) {
+      if (tareaActivaTs && !document.hidden) {
         const seg = Math.max(0, Math.floor(Date.now() / 1000 - tareaActivaTs));
         const min = Math.floor(seg / 60);
         $("banner-tiempo").textContent = min > 0 ? `${min}m ${seg % 60}s` : `${seg}s`;
@@ -547,15 +616,59 @@
   }
 
   async function refrescarHistorial(forzarScroll) {
-    const q = chatActualId ? `?chat_id=${encodeURIComponent(chatActualId)}` : "";
-    const { status, data } = await api(`/api/chat/historial${q}`);
-    if (status === 401) {
-      arrancar();
-      return;
+    if (enCursoRefresco) return;
+    enCursoRefresco = true;
+    controladorPoll = new AbortController();
+    try {
+      const q = chatActualId ? `?chat_id=${encodeURIComponent(chatActualId)}` : "";
+      const { status, abortado, data } = await api(`/api/chat/historial${q}`, {
+        signal: controladorPoll.signal,
+        timeoutMs: 12000,
+      });
+      if (abortado) return;
+      if (status === 401) {
+        enVistaChat = false;
+        detenerPolling();
+        arrancar();
+        return;
+      }
+      if (status === 0 || !data.ok) {
+        if (enVistaChat) $("topbar-sub").textContent = "Reconectando con el laboratorio...";
+        return;
+      }
+      if (data.nombre) nombreUsuarioActual = data.nombre;
+      $("topbar-sub").textContent = `Laboratorio de ${nombreUsuarioActual || "Secuaz"}`;
+      if (data.chat_id) fijarChatActual(data.chat_id);
+      aplicarEstadoChat(data, forzarScroll);
+    } finally {
+      controladorPoll = null;
+      enCursoRefresco = false;
     }
-    if (!data.ok) return;
-    if (data.chat_id) fijarChatActual(data.chat_id);
-    aplicarEstadoChat(data, forzarScroll);
+  }
+
+  function _actualizarBannerTarea(tarea) {
+    if (tarea) {
+      $("banner-tarea").classList.remove("oculto");
+      const pasoCrudo = tarea.paso || "Resolviendo...";
+      const mPct = pasoCrudo.match(/\((\d{1,3})%\)/);
+      const pasoLimpio = mPct ? pasoCrudo.replace(/\s*\(\d{1,3}%\)/, "").trim() : pasoCrudo;
+      $("banner-paso").textContent = pasoLimpio;
+      tareaActivaTs = tarea.ts_inicio;
+      const barra = $("banner-barra-fill");
+      if (barra) {
+        let pct;
+        if (mPct) {
+          pct = Math.max(5, Math.min(98, Number(mPct[1])));
+        } else {
+          const seg = Math.max(0, Date.now() / 1000 - (tarea.ts_inicio || Date.now() / 1000));
+          pct = Math.min(85, Math.round(14 + 71 * (1 - Math.exp(-seg / 55))));
+        }
+        barra.style.width = `${pct}%`;
+      }
+    } else {
+      $("banner-tarea").classList.add("oculto");
+      tareaActivaTs = null;
+    }
   }
 
   function aplicarEstadoChat(data, forzarScroll) {
@@ -567,114 +680,178 @@
       $("dot-vigia").classList.toggle("activo", !!data.vigia.activo);
     }
 
-    if (data.tarea_activa) {
-      $("banner-tarea").classList.remove("oculto");
-      $("banner-paso").textContent = data.tarea_activa.paso || "Resolviendo...";
-      tareaActivaTs = data.tarea_activa.ts_inicio;
-    } else {
-      $("banner-tarea").classList.add("oculto");
-      tareaActivaTs = null;
-    }
+    _actualizarBannerTarea(data.tarea_activa);
 
     const cont = $("chat-mensajes");
-    const estabaAbajo = cont.scrollHeight - cont.scrollTop - cont.clientHeight < 90;
+    const estabaAbajo = cont.scrollHeight - cont.scrollTop - cont.clientHeight < 110;
     const mensajes = data.mensajes || [];
-    if (forzarScroll || mensajes.length !== ultimoConteoMensajes) {
-      renderMensajes(mensajes);
+    const cambioChat = (data.chat_id || chatActualId) !== chatRenderizadoId;
+    if (forzarScroll || cambioChat || mensajes.length !== ultimoConteoMensajes) {
+      renderMensajes(mensajes, data.chat_id || chatActualId, cambioChat || ultimoConteoMensajes === -1);
       ultimoConteoMensajes = mensajes.length;
       if (forzarScroll || estabaAbajo) {
-        cont.scrollTop = cont.scrollHeight;
+        requestAnimationFrame(() => {
+          cont.scrollTop = cont.scrollHeight;
+        });
       }
     }
   }
 
-  function renderMensajes(mensajes) {
+  function _crearNodoMensaje(m, animar) {
+    const div = document.createElement("div");
+    div.className = `msg ${m.rol === "usuario" ? "usuario" : "doof"}${animar ? " msg-nuevo" : ""}`;
+    if (m.id != null) div.dataset.msgId = String(m.id);
+
+    const meta = m.meta || {};
+    if (meta.advertencias && meta.advertencias.length) {
+      const al = document.createElement("div");
+      al.className = "msg-alerta";
+      al.textContent = "⚠️ " + meta.advertencias.join("\n");
+      div.appendChild(al);
+    }
+
+    const cuerpo = document.createElement("div");
+    cuerpo.textContent = m.texto;
+    div.appendChild(cuerpo);
+
+    if (meta.figuras && meta.figuras.length) {
+      const grid = document.createElement("div");
+      grid.className = "msg-figuras";
+      meta.figuras.forEach((fig) => {
+        const item = document.createElement("div");
+        item.className = "figura-item";
+        const img = document.createElement("img");
+        const figUrl = urlArchivo(fig.url);
+        img.src = figUrl;
+        img.alt = fig.pie || "Figura";
+        const pie = document.createElement("div");
+        pie.className = "figura-pie";
+        pie.textContent = "📐 " + (fig.pie || "Figura");
+        item.appendChild(img);
+        item.appendChild(pie);
+        item.addEventListener("click", () => abrirLightbox(figUrl, fig.pie || ""));
+        grid.appendChild(item);
+      });
+      div.appendChild(grid);
+    }
+
+    if (meta.descargas && meta.descargas.length) {
+      const desc = document.createElement("div");
+      desc.className = "msg-descargas";
+      meta.descargas.forEach((d) => {
+        const a = document.createElement("a");
+        a.className = "btn-descarga";
+        a.href = urlArchivo(d.url);
+        a.download = "";
+        a.textContent = (d.tipo === "pdf" ? "📄 " : "📦 ") + d.etiqueta;
+        desc.appendChild(a);
+      });
+      div.appendChild(desc);
+    }
+
+    if (meta.botones && meta.botones.length) {
+      const fila = document.createElement("div");
+      fila.className = "msg-botones";
+      meta.botones.forEach((b) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-accion";
+        btn.textContent = b.etiqueta;
+        if (meta.botones_usados) btn.disabled = true;
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          await dispararAccion(b.accion, m.id, b.detalle || "");
+        });
+        fila.appendChild(btn);
+      });
+      div.appendChild(fila);
+    }
+
+    return div;
+  }
+
+  function limpiarTemporalesChat() {
     const cont = $("chat-mensajes");
-    cont.innerHTML = "";
-    mensajes.forEach((m) => {
-      const div = document.createElement("div");
-      div.className = `msg ${m.rol === "usuario" ? "usuario" : "doof"}`;
+    cont.querySelectorAll(".msg-temp").forEach((el) => el.remove());
+  }
 
-      const meta = m.meta || {};
-      if (meta.advertencias && meta.advertencias.length) {
-        const al = document.createElement("div");
-        al.className = "msg-alerta";
-        al.textContent = "⚠️ " + meta.advertencias.join("\n");
-        div.appendChild(al);
+  function mostrarBurbujaEscribiendo() {
+    const cont = $("chat-mensajes");
+    if (cont.querySelector(".msg-escribiendo")) return;
+    const div = document.createElement("div");
+    div.className = "msg doof msg-nuevo msg-escribiendo msg-temp";
+    div.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+    cont.appendChild(div);
+    cont.scrollTop = cont.scrollHeight;
+  }
+
+  function mostrarMensajeOptimista(texto, archivos) {
+    const cont = $("chat-mensajes");
+    const partes = [];
+    if (texto) partes.push(texto);
+    if (archivos && archivos.length) {
+      const nombres = archivos.map((f) => (f.type && f.type.startsWith("image/") ? "🖼️ " : "📄 ") + f.name).join(", ");
+      partes.push(nombres);
+    }
+    const div = document.createElement("div");
+    div.className = "msg usuario msg-nuevo msg-enviando msg-temp";
+    div.textContent = partes.join("\n");
+    cont.appendChild(div);
+    mostrarBurbujaEscribiendo();
+  }
+
+  function renderMensajes(mensajes, cid, forzarReemplazo = false) {
+    const cont = $("chat-mensajes");
+    limpiarTemporalesChat();
+
+    const mismoChat = cid && cid === chatRenderizadoId;
+    const idsActuales = new Set(mensajes.map((m, idx) => String(m.id != null ? m.id : `idx_${idx}`)));
+    const hayBorrados = [...mensajesRenderizados.keys()].some((k) => !idsActuales.has(k));
+
+    if (!mismoChat || hayBorrados || mensajesRenderizados.size === 0) {
+      cont.innerHTML = "";
+      mensajesRenderizados.clear();
+      chatRenderizadoId = cid || "";
+      mensajes.forEach((m, idx) => {
+        const key = String(m.id != null ? m.id : `idx_${idx}`);
+        const nodo = _crearNodoMensaje(m, false);
+        cont.appendChild(nodo);
+        mensajesRenderizados.set(key, nodo);
+      });
+      return;
+    }
+
+    mensajes.forEach((m, idx) => {
+      const key = String(m.id != null ? m.id : `idx_${idx}`);
+      const existente = mensajesRenderizados.get(key);
+      if (!existente) {
+        const nodo = _crearNodoMensaje(m, true);
+        cont.appendChild(nodo);
+        mensajesRenderizados.set(key, nodo);
+      } else if (m.meta && m.meta.botones_usados) {
+        existente.querySelectorAll(".btn-accion").forEach((b) => { b.disabled = true; });
       }
-
-      const cuerpo = document.createElement("div");
-      cuerpo.textContent = m.texto;
-      div.appendChild(cuerpo);
-
-      if (meta.figuras && meta.figuras.length) {
-        const grid = document.createElement("div");
-        grid.className = "msg-figuras";
-        meta.figuras.forEach((fig) => {
-          const item = document.createElement("div");
-          item.className = "figura-item";
-          const img = document.createElement("img");
-          const figUrl = urlArchivo(fig.url);
-          img.src = figUrl;
-          img.alt = fig.pie || "Figura";
-          const pie = document.createElement("div");
-          pie.className = "figura-pie";
-          pie.textContent = "📐 " + (fig.pie || "Figura");
-          item.appendChild(img);
-          item.appendChild(pie);
-          item.addEventListener("click", () => abrirLightbox(figUrl, fig.pie || ""));
-          grid.appendChild(item);
-        });
-        div.appendChild(grid);
-      }
-
-      if (meta.descargas && meta.descargas.length) {
-        const desc = document.createElement("div");
-        desc.className = "msg-descargas";
-        meta.descargas.forEach((d) => {
-          const a = document.createElement("a");
-          a.className = "btn-descarga";
-          a.href = urlArchivo(d.url);
-          a.download = "";
-          a.textContent = (d.tipo === "pdf" ? "📄 " : "📦 ") + d.etiqueta;
-          desc.appendChild(a);
-        });
-        div.appendChild(desc);
-      }
-
-      if (meta.botones && meta.botones.length) {
-        const fila = document.createElement("div");
-        fila.className = "msg-botones";
-        meta.botones.forEach((b) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn-accion";
-          btn.textContent = b.etiqueta;
-          if (meta.botones_usados) btn.disabled = true;
-          btn.addEventListener("click", async () => {
-            btn.disabled = true;
-            await dispararAccion(b.accion, m.id, b.detalle || "");
-          });
-          fila.appendChild(btn);
-        });
-        div.appendChild(fila);
-      }
-
-      cont.appendChild(div);
     });
   }
 
   async function dispararAccion(accion, msgId, detalle) {
     enviando = true;
-    const { data } = await api("/api/chat/accion", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accion, msg_id: msgId, detalle, chat_id: chatActualId }),
-    });
-    enviando = false;
-    if (data.ok) {
-      ultimoConteoMensajes = -1;
-      aplicarEstadoChat(data, true);
+    mostrarBurbujaEscribiendo();
+    try {
+      const { data } = await api("/api/chat/accion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion, msg_id: msgId, detalle, chat_id: chatActualId }),
+      });
+      limpiarTemporalesChat();
+      if (data.ok) {
+        ultimoConteoMensajes = -1;
+        aplicarEstadoChat(data, true);
+        programarSiguientePoll();
+      }
+    } finally {
+      limpiarTemporalesChat();
+      enviando = false;
     }
   }
 
@@ -760,40 +937,60 @@
     const texto = $("input-texto").value.trim();
     if (!texto && !archivosCola.length) return;
 
+    const archivosAEnviar = [...archivosCola];
+    $("input-texto").value = "";
+    ajustarAlturaInput();
+    archivosCola = [];
+    renderPreviewArchivos();
+    cerrarMenuAdjuntar();
+
     enviando = true;
     $("btn-enviar").disabled = true;
+    mostrarMensajeOptimista(texto, archivosAEnviar);
 
     let res;
-    if (archivosCola.length) {
-      const fd = new FormData();
-      fd.append("texto", texto);
-      fd.append("chat_id", chatActualId);
-      archivosCola.forEach((f) => fd.append("archivos", f));
-      res = await api("/api/chat/enviar", { method: "POST", body: fd });
-    } else {
-      res = await api("/api/chat/enviar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto, chat_id: chatActualId }),
-      });
+    try {
+      if (archivosAEnviar.length) {
+        const fd = new FormData();
+        fd.append("texto", texto);
+        fd.append("chat_id", chatActualId);
+        archivosAEnviar.forEach((f) => fd.append("archivos", f));
+        res = await api("/api/chat/enviar", { method: "POST", body: fd, timeoutMs: 90000 });
+      } else {
+        res = await api("/api/chat/enviar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texto, chat_id: chatActualId }),
+          timeoutMs: 60000,
+        });
+      }
+    } finally {
+      limpiarTemporalesChat();
+      $("btn-enviar").disabled = false;
+      enviando = false;
     }
 
-    $("btn-enviar").disabled = false;
-    enviando = false;
-
     if (res.status === 401) {
+      enVistaChat = false;
+      detenerPolling();
       arrancar();
       return;
     }
     if (res.data.ok) {
-      $("input-texto").value = "";
-      ajustarAlturaInput();
-      archivosCola = [];
-      renderPreviewArchivos();
       if (res.data.chat_id) fijarChatActual(res.data.chat_id);
       ultimoConteoMensajes = -1;
       aplicarEstadoChat(res.data, true);
+      programarSiguientePoll();
     } else {
+      // Restaurar el borrador si falló el envío para que el usuario no pierda su texto.
+      if (texto && !$("input-texto").value) {
+        $("input-texto").value = texto;
+        ajustarAlturaInput();
+      }
+      if (archivosAEnviar.length && !archivosCola.length) {
+        archivosCola = archivosAEnviar;
+        renderPreviewArchivos();
+      }
       alert(res.data.error || "No pude enviar el mensaje. Intenta de nuevo.");
     }
   });
@@ -1132,6 +1329,32 @@
       aplicarEstadoChat(data, true);
     }
   });
+
+  // Ciclo de vida móvil: pausar polling al salir de la app y reanudar limpio al volver
+  // (evita la avalancha de /api/chat/historial colgados en Chrome móvil).
+  function reanudarAlVolver() {
+    if (!enVistaChat || document.hidden) return;
+    detenerPolling();
+    if (!enviando) {
+      refrescarHistorial(false).then(() => programarSiguientePoll());
+    } else {
+      programarSiguientePoll();
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      detenerPolling();
+    } else {
+      reanudarAlVolver();
+    }
+  });
+
+  window.addEventListener("pageshow", (ev) => {
+    if (ev.persisted) reanudarAlVolver();
+  });
+
+  window.addEventListener("online", reanudarAlVolver);
 
   arrancar();
 })();

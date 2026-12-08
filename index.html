@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Doof Lite — Resuelve-Parciales-Inador</title>
-  <link rel="stylesheet" href="static/styles.css?v=e6d33c497d" />
+  <link rel="stylesheet" href="static/styles.css?v=b1b3a4162c" />
 </head>
 <body>
   <!-- VISTA 1: PUERTA (CÓDIGO DE INVITACIÓN O AVISO PRIVADO) -->
@@ -95,10 +95,15 @@
 
     <!-- Banner de tarea activa -->
     <div id="banner-tarea" class="banner-tarea oculto">
-      <span class="spinner"></span>
-      <div class="banner-texto">
-        <strong id="banner-paso">Trabajando en el Resuelve-Parciales-Inador...</strong>
-        <span id="banner-tiempo" class="banner-tiempo">0s</span>
+      <div class="banner-fila">
+        <span class="spinner"></span>
+        <div class="banner-texto">
+          <strong id="banner-paso">Trabajando en el Resuelve-Parciales-Inador...</strong>
+          <span id="banner-tiempo" class="banner-tiempo">0s</span>
+        </div>
+      </div>
+      <div class="banner-barra-track" aria-hidden="true">
+        <div id="banner-barra-fill" class="banner-barra-fill" style="width: 10%"></div>
       </div>
     </div>
 
@@ -208,6 +213,6 @@
     </div>
   </div>
 
-  <script src="static/app.js?v=e6d33c497d"></script>
+  <script src="static/app.js?v=b1b3a4162c"></script>
 </body>
 </html>
