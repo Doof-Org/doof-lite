@@ -5,8 +5,8 @@
   const CLAVE_LLAVE_STORAGE = "doof_lite_llave";
   const CLAVE_TUNEL_STORAGE = "doof_lite_tunel_url";
   const CLAVE_SETUP_STORAGE = "doof_lite_setup_token";
-  const URL_TUNEL_JSON = "https://raw.githubusercontent.com/javierigc07-debug/doof-lite/tunel/tunel.json";
-  const URL_TUNEL_API = "https://api.github.com/repos/javierigc07-debug/doof-lite/contents/tunel.json?ref=tunel";
+  const URL_TUNEL_JSON = "https://raw.githubusercontent.com/Doof-Org/doof-lite/tunel/tunel.json";
+  const URL_TUNEL_API = "https://api.github.com/repos/Doof-Org/doof-lite/contents/tunel.json?ref=tunel";
   const ES_REMOTO = window.location.hostname.endsWith("github.io");
 
   let apiBase = "";
